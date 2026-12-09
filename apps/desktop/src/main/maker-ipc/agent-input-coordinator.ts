@@ -913,9 +913,11 @@ export type ControlSteerOutcome = 'steered' | 'queued' | 'not-attempted' | 'reje
 interface SteerObservation {
   providerAccepted: AgentInputQueuedMessage | null;
   policyBlocked: boolean;
+  providerAttempted: boolean;
 }
 
 interface SteerOptions {
+  remoteSupplement?: true;
   beforeMutation?: () => Promise<void>;
   removeFromQueue?: boolean;
   touchUserSend?: boolean;
@@ -2374,6 +2376,24 @@ export class AgentInputCoordinator {
     }
   }
 
+  async steerRemoteSupplement(sessionId: string, item: AgentInputQueuedMessage,
+    expected: { session: object; turnGeneration: number; beforeMutation: () => Promise<void> },
+  ): Promise<import('./orcaRemoteSupplement.js').RemoteSupplementSteerResult> {
+    await this.ensureQueueRestored(sessionId);
+    const state = this.getState(sessionId);
+    if (this.deps.getTurnSessionIdentity?.(sessionId) !== expected.session
+      || this.deps.getTurnGeneration?.(sessionId) !== expected.turnGeneration
+      || state.pendingQueue.length || this.isControlSteerBlocked(sessionId, state, item, { fromQueue: false, ownSteer: false }))
+      return 'not-attempted';
+    const result = await this.steerObserved(sessionId, item, {
+      fallbackToTurn: false, controlInput: { fromQueue: false }, expectedTurnSession: expected.session,
+      expectedTurnGeneration: expected.turnGeneration, beforeMutation: expected.beforeMutation, remoteSupplement: true,
+    });
+    if (result.providerAccepted) return 'steered';
+    if (result.policyBlocked) return 'rejected';
+    return result.providerAttempted || this.hasKnownClientId(sessionId, item.clientId) ? 'unknown' : 'not-attempted';
+  }
+
   async steerControlInput(
     sessionId: string,
     target: { item: AgentInputQueuedMessage } | { queuedClientId: string },
@@ -2451,7 +2471,7 @@ export class AgentInputCoordinator {
     item: AgentInputQueuedMessage,
     opts: SteerOptions | undefined,
   ): Promise<SteerObservation & { accepted: boolean }> {
-    const observation: SteerObservation = { providerAccepted: null, policyBlocked: false };
+    const observation: SteerObservation = { providerAccepted: null, policyBlocked: false, providerAttempted: false };
     const accepted = await this.steerWithinBoundary(sessionId, item, opts, observation);
     if (observation.providerAccepted) {
       await this.notifySteerAccepted(sessionId, observation.providerAccepted);
@@ -2801,6 +2821,7 @@ export class AgentInputCoordinator {
           };
         }
       }
+      observation.providerAttempted = true;
       await this.deps.steerToAgent(sessionId, buildMakerUserMessage(item, referenceContexts, {
         sendToSession,
         sessionRead: this.deps.sessionReadHint?.(sessionId, 'live'),
@@ -2897,6 +2918,7 @@ export class AgentInputCoordinator {
         return finishSteerRequest(false);
       }
 
+      if (opts?.remoteSupplement && (isStaleTurnError(err) || isNoActiveTurnError(err))) observation.providerAttempted = false;
       if (isStaleTurnError(err)) {
         if (markerStillPresent) {
           this.clearDirectSteeringItem(latest, item.clientId);
@@ -2940,6 +2962,12 @@ export class AgentInputCoordinator {
         this.fallbackPreparedAsTurn(sessionId, item, opts?.removeFromQueue === true);
         if (opts?.touchUserSend) this.touchUserSend(sessionId);
         return finishSteerRequest(true);
+      }
+
+      if (opts?.remoteSupplement) {
+        if (markerStillPresent) this.clearDirectSteeringItem(latest, item.clientId);
+        this.emit(sessionId);
+        return finishSteerRequest(false);
       }
 
       log.warn('steer hard failure', {

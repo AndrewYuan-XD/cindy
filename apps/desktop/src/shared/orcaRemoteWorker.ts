@@ -1,4 +1,5 @@
 export interface OrcaRemoteLead {
+  binding?: { teamId: string; workerId: string };
   leadDeviceId: string;
   leadDeviceName: string;
   leadSessionId: string;
@@ -53,6 +54,9 @@ export function parseOrcaRemoteLead(raw: unknown): OrcaRemoteLead | null {
       ? record.releasedAt
       : undefined;
   return {
+    ...(record.binding && typeof record.binding === 'object' && 'teamId' in record.binding && 'workerId' in record.binding
+      && typeof record.binding.teamId === 'string' && typeof record.binding.workerId === 'string'
+      ? { binding: { teamId: record.binding.teamId, workerId: record.binding.workerId } } : {}),
     leadDeviceId,
     ...(previous ? { previousProviderDevices: previous } : {}),
     leadDeviceName: text(record.leadDeviceName) ?? '',

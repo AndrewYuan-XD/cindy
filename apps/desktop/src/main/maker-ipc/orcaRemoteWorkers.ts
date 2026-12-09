@@ -503,6 +503,7 @@ export function createOrcaRemoteWorkers(deps: OrcaRemoteWorkersDeps) {
             title: input.title,
             lead: {
               leadSessionId: input.leadSessionId,
+              ...(supported.supplementReceipt ? { binding: { workerId: input.workerId, teamId: input.teamId } } : {}),
               leadTitle: await deps.readLeadTitle(input.leadSessionId).catch(() => ''),
               workerLabel: input.label,
             },
@@ -878,6 +879,7 @@ export function createOrcaRemoteWorkers(deps: OrcaRemoteWorkersDeps) {
               proxySessionId: params.targetSessionId,
               rawContent: params.message,
               initialTask: params.initialTask,
+              delivery: params.delivery,
               clientId,
               ...(senderMessageClientId ? { senderMessageClientId } : {}),
               beforeEnqueue: async () => {
@@ -913,13 +915,14 @@ export function createOrcaRemoteWorkers(deps: OrcaRemoteWorkersDeps) {
                   kind: 'host-send',
                   accepted: false,
                   code: 'DELIVERY_UNKNOWN',
-                  message: '远端未确认消息是否送达，正在按原消息核对，请勿重复派发。',
+                  message: `投递待确认（${clientId}），请按原消息 ID 核对，请勿重复派发。`,
                 },
               };
             }
             return {
               ok: true,
               mode: result.mode,
+              ...(result.steerFallbackReason ? { steerFallbackReason: result.steerFallbackReason } : {}),
               ...(result.mode !== 'queued' ? { agentKind: result.agentKind } : {}),
               clientId,
               dispatchOutcome:

@@ -1,5 +1,9 @@
 import {
   type InputDeliveryProjection,
+  ORCA_REMOTE_WORKER_CAPS_CHANNEL,
+  ORCA_REMOTE_WORKER_SUPPLEMENT_CHANNEL,
+  type OrcaRemoteWorkerCaps,
+  type OrcaSupplementReceipt,
   type OrcaRemoteWorkerModelIdentity,
   readOrcaWorkerModelIdentity,
   DL_HISTORY_MESSAGES_CHANNEL,
@@ -45,7 +49,8 @@ type SettleReport = (commit: (markWorkerDone: boolean) => Promise<boolean>) => P
 export type RemoteWorkerDispatchResult =
   | {
       ok: true;
-      mode: 'dispatched' | 'queued' | 'unknown';
+      mode: 'dispatched' | 'queued' | 'unknown' | 'steered';
+      steerFallbackReason?: 'STEER_UNSUPPORTED' | 'INPUT_BOUNDARY_BUSY';
       agentKind: AgentInputCreateOpts['agentKind'];
     }
   | {
@@ -173,7 +178,7 @@ function agentKindOf(value: unknown): AgentInputCreateOpts['agentKind'] {
 }
 
 interface RemoteSessionRow {
-  orcaRemoteLead?: { releasedAt?: number } | null;
+  orcaRemoteLead?: { releasedAt?: number; binding?: { teamId: string; workerId: string } } | null;
   agentKind?: unknown;
   workingDir?: unknown;
   model?: unknown;
@@ -185,7 +190,7 @@ interface RemoteSessionRow {
   sdkSessionId?: unknown;
 }
 
-function createOptsFromRow(row: RemoteSessionRow): AgentInputCreateOpts {
+export function remoteWorkerInputOptions(row: RemoteSessionRow): AgentInputCreateOpts {
   const str = (value: unknown) => (typeof value === 'string' && value ? value : undefined);
   return {
     agentKind: agentKindOf(row.agentKind === 'cc' ? 'claude-code' : row.agentKind),
@@ -862,6 +867,7 @@ export function createOrcaRemoteWorkerRuntime(deps: OrcaRemoteWorkerRuntimeDeps)
       rawContent: string;
       clientId: string;
       initialTask?: boolean;
+      delivery?: 'queue' | 'steer';
       senderMessageClientId?: string;
       beforeEnqueue?: () => void | Promise<void>;
     }): Promise<RemoteWorkerDispatchResult> {
@@ -887,7 +893,7 @@ export function createOrcaRemoteWorkerRuntime(deps: OrcaRemoteWorkerRuntimeDeps)
         }
         const baseline = state.awaiting?.baselineMessageId ?? (await lastAssistantMessage(ref)).id;
         if (!current(state)) throw new Error('remote worker owner changed');
-        const createOpts = createOptsFromRow(row);
+        const createOpts = remoteWorkerInputOptions(row);
         const item = buildRemoteWorkerQueuedMessage({
           workerId: ref.workerId,
           clientId: params.clientId,
@@ -946,6 +952,34 @@ export function createOrcaRemoteWorkerRuntime(deps: OrcaRemoteWorkerRuntimeDeps)
           }
           return { ok: true, mode: fallback, agentKind: createOpts.agentKind };
         };
+        const supplement = params.delivery === 'steer' && !params.initialTask;
+        if (supplement && row.orcaRemoteLead?.binding) {
+          const caps = await deps.invoke(ref.deviceId, ORCA_REMOTE_WORKER_CAPS_CHANNEL, []) as OrcaRemoteWorkerCaps;
+          if (caps?.supplementReceipt === true) {
+            const identity = { sessionId: ref.remoteSessionId, teamId: ref.teamId, workerId: ref.workerId,
+              leadSessionId: ref.leadSessionId, clientId: params.clientId };
+            const request = { ...identity, action: 'deliver', message: params.rawContent,
+              ...(params.senderMessageClientId ? { senderMessageClientId: params.senderMessageClientId } : {}) };
+            let receipt: Partial<OrcaSupplementReceipt> | null;
+            try {
+              receipt = await deps.invoke(ref.deviceId, ORCA_REMOTE_WORKER_SUPPLEMENT_CHANNEL, [request]) as OrcaSupplementReceipt;
+            } catch (error) {
+              if (errorCode(error) === 'PERMISSION_DENIED' || errorCode(error) === 'INVALID_PARAMS') throw error;
+              receipt = await deps.invoke(ref.deviceId, ORCA_REMOTE_WORKER_SUPPLEMENT_CHANNEL, [
+                { ...identity, action: 'receipt' },
+              ]).catch(() => null) as OrcaSupplementReceipt | null;
+            }
+            if (receipt?.clientId === params.clientId && receipt.state === 'rejected')
+              throw new Error('[PRECONDITION_FAILED] Worker rejected this supplement');
+            const mode = receipt?.clientId === params.clientId &&
+              (receipt.state === 'queued' || (receipt.state === 'steered' && typeof receipt.turnId === 'string'))
+              ? receipt.state : 'unknown';
+            setReachable(ref.deviceId, true);
+            schedule();
+            return { ok: true, mode, agentKind: createOpts.agentKind,
+              ...(mode === 'queued' ? { steerFallbackReason: 'INPUT_BOUNDARY_BUSY' as const } : {}) };
+          }
+        }
         try {
           await deps.invoke(ref.deviceId, 'maker:input:enqueue', [ref.remoteSessionId, item]);
         } catch (err) {
@@ -960,7 +994,9 @@ export function createOrcaRemoteWorkerRuntime(deps: OrcaRemoteWorkerRuntimeDeps)
           }
           throw err;
         }
-        return resolveReceipt('queued');
+        const receipt = await resolveReceipt('queued');
+        return supplement && receipt.ok && receipt.mode === 'queued'
+          ? { ...receipt, steerFallbackReason: 'STEER_UNSUPPORTED' } : receipt;
       } catch (err) {
         if (prepared && current(state) && state.awaiting === prepared) {
           state.awaiting = prepared.previous;

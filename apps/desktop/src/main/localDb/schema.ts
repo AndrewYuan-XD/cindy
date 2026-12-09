@@ -608,6 +608,15 @@ export const orcaTeams = sqliteTable(
   }),
 );
 
+export const orcaSupplementReceipts = sqliteTable('orca_supplement_receipts', {
+  clientId: text('client_id').primaryKey(),
+  sessionId: text('session_id').notNull().references(() => sessions.id, { onDelete: 'cascade' }),
+  bindingDigest: text('binding_digest').notNull(),
+  messageDigest: text('message_digest').notNull(),
+  turnId: text('turn_id'),
+  state: text('state', { enum: ['steered', 'queued', 'unknown', 'rejected'] }).notNull(),
+});
+
 export const orcaRemoteOpens = sqliteTable('orca_remote_opens', {
   remoteSessionId: text('remote_session_id').primaryKey(),
   deviceId: text('device_id').notNull(),

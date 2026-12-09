@@ -1,6 +1,9 @@
 import {
   ORCA_REMOTE_WORKER_ARCHIVE_CHANNEL,
   ORCA_REMOTE_WORKER_CAPS_CHANNEL,
+  ORCA_REMOTE_WORKER_SUPPLEMENT_CHANNEL,
+  parseOrcaSupplementRequest,
+  type OrcaSupplementReceipt,
   ORCA_REMOTE_WORKER_MODELS_CHANNEL,
   ORCA_REMOTE_WORKER_OPEN_CHANNEL,
   ORCA_REMOTE_WORKER_RELEASE_CHANNEL,
@@ -217,6 +220,8 @@ export interface OrcaRemoteWorkerExistingSession {
 
 export interface OrcaRemoteWorkerHostDeps {
   getCaller(): OrcaRemoteWorkerCaller | null;
+  supplement?(request: ReturnType<typeof parseOrcaSupplementRequest>, callerDeviceId: string,
+    authorize: () => Promise<void>): Promise<OrcaSupplementReceipt>;
   supportsAgentDevice?: boolean;
   supportsModelGroup?: boolean;
   supportsPluginEngines?: boolean;
@@ -294,6 +299,7 @@ export function createOrcaRemoteWorkerHost(deps: OrcaRemoteWorkerHostDeps) {
       return {
         version: ORCA_REMOTE_WORKER_VERSION,
         workerBridge: true,
+        ...(deps.supplement ? { supplementReceipt: true as const } : {}),
         archiveReasons: true,
         ...(deps.readModels && deps.supportsAgentDevice !== false ? { agentDevice: true } : {}),
         ...(deps.supportsModelGroup ? { modelGroup: true } : {}),
@@ -303,6 +309,24 @@ export function createOrcaRemoteWorkerHost(deps: OrcaRemoteWorkerHostDeps) {
     },
 
     models: createRemoteWorkerModelsHandler(deps),
+
+    async supplement(raw: unknown) {
+      const { controllerDeviceId } = requireCaller(deps.getCaller());
+      const assertOwner = deps.captureOwner?.();
+      const request = parseOrcaSupplementRequest(raw);
+      if (!deps.supplement) fail('UNSUPPORTED_CAPABILITY', 'Worker supplements are unavailable');
+      const authorize = async () => {
+        assertOwner?.();
+        const row = await deps.readSession(request.sessionId);
+        assertOwner?.();
+        const lead = row?.orcaRemoteLead;
+        if (row?.status !== 'active' || !lead || lead.releasedAt !== undefined ||
+            lead.leadDeviceId !== controllerDeviceId || lead.leadSessionId !== request.leadSessionId ||
+            lead.binding?.teamId !== request.teamId || lead.binding.workerId !== request.workerId)
+          fail('PERMISSION_DENIED', 'Worker binding is no longer active');
+      };
+      return deps.supplement(request, controllerDeviceId, authorize);
+    },
 
     async open(raw: unknown): Promise<OrcaRemoteWorkerOpenResult> {
       const caller = requireCaller(deps.getCaller());
@@ -350,6 +374,7 @@ export function createOrcaRemoteWorkerHost(deps: OrcaRemoteWorkerHostDeps) {
           leadSessionId: request.lead.leadSessionId,
           leadTitle: request.lead.leadTitle,
           workerLabel: request.lead.workerLabel,
+          ...(request.lead.binding ? { binding: request.lead.binding } : {}),
         };
         const opened = await deps.openSession(request, lead);
         assertOwner?.();
@@ -461,6 +486,7 @@ export function registerOrcaRemoteWorkerHandlers(
   host: OrcaRemoteWorkerHost,
 ): void {
   registry.handle(ORCA_REMOTE_WORKER_CAPS_CHANNEL, () => host.caps());
+  registry.handle(ORCA_REMOTE_WORKER_SUPPLEMENT_CHANNEL, (_event, raw) => host.supplement(raw));
   registry.handle(ORCA_REMOTE_WORKER_MODELS_CHANNEL, (_event, raw) => host.models(raw));
   registry.handle(ORCA_REMOTE_WORKER_OPEN_CHANNEL, (_event, raw) => host.open(raw));
   registry.handle(ORCA_REMOTE_WORKER_ARCHIVE_CHANNEL, (_event, raw) => host.archive(raw));

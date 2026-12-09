@@ -1,4 +1,5 @@
 export const ORCA_REMOTE_WORKER_CAPS_CHANNEL = 'maker:orca:remote-worker:caps';
+export const ORCA_REMOTE_WORKER_SUPPLEMENT_CHANNEL = 'maker:orca:remote-worker:supplement';
 export const ORCA_REMOTE_WORKER_MODELS_CHANNEL = 'maker:orca:remote-worker:models';
 export const ORCA_REMOTE_WORKER_OPEN_CHANNEL = 'maker:orca:remote-worker:open';
 export const ORCA_REMOTE_WORKER_ARCHIVE_CHANNEL = 'maker:orca:remote-worker:archive';
@@ -63,6 +64,7 @@ export type OrcaRemoteWorkerPermissionMode =
 export interface OrcaRemoteWorkerCaps {
   version: number;
   workerBridge?: true;
+  supplementReceipt?: true;
   archiveReasons?: true;
   agentDevice?: boolean;
   modelGroup?: true;
@@ -183,6 +185,7 @@ export interface OrcaRemoteWorkerOpenRequest {
   workingDir?: string;
   title: string;
   lead: {
+    binding?: { teamId: string; workerId: string };
     leadSessionId: string;
     leadTitle: string;
     workerLabel: string;
@@ -250,6 +253,33 @@ export function isOrcaRemoteWorkerSessionId(value: unknown): value is string {
   return typeof value === 'string' && SAFE_ID.test(value);
 }
 
+export function parseOrcaWorkerBinding(raw: unknown): { teamId: string; workerId: string } {
+  if (!isRecord(raw) || !isOrcaRemoteWorkerSessionId(raw.teamId) || !isOrcaRemoteWorkerSessionId(raw.workerId))
+    throw new Error('[INVALID_PARAMS] invalid Worker binding');
+  return { teamId: raw.teamId, workerId: raw.workerId };
+}
+
+export type OrcaSupplementReceipt = {
+  clientId: string;
+  state: 'steered' | 'queued' | 'unknown' | 'rejected';
+  turnId: string | null;
+};
+
+export function parseOrcaSupplementRequest(raw: unknown) {
+  if (!isRecord(raw) || !isOrcaRemoteWorkerSessionId(raw.sessionId)
+    || !isOrcaRemoteWorkerSessionId(raw.leadSessionId) || !isOrcaRemoteWorkerSessionId(raw.clientId)
+    || (raw.action !== 'deliver' && raw.action !== 'receipt')
+    || (raw.action === 'deliver' && (typeof raw.message !== 'string' || !raw.message.trim()))
+    || (raw.senderMessageClientId !== undefined && !isOrcaRemoteWorkerSessionId(raw.senderMessageClientId)))
+    throw new Error('[INVALID_PARAMS] invalid Worker supplement');
+  return {
+    ...parseOrcaWorkerBinding(raw), sessionId: raw.sessionId, leadSessionId: raw.leadSessionId,
+    clientId: raw.clientId, action: raw.action as 'deliver' | 'receipt',
+    ...(typeof raw.message === 'string' ? { message: raw.message } : {}),
+    ...(raw.senderMessageClientId !== undefined ? { senderMessageClientId: raw.senderMessageClientId } : {}),
+  };
+}
+
 export function parseOrcaRemoteWorkerOpenRequest(raw: unknown): OrcaRemoteWorkerOpenRequest {
   if (!isRecord(raw)) throw new Error('[INVALID_PARAMS] open request must be an object');
   if (!isOrcaRemoteWorkerSessionId(raw.sessionId)) {
@@ -307,6 +337,7 @@ export function parseOrcaRemoteWorkerOpenRequest(raw: unknown): OrcaRemoteWorker
     ...(workingDir ? { workingDir } : {}),
     title: requiredString(raw.title, 'title'),
     lead: {
+      ...(raw.lead.binding !== undefined ? { binding: parseOrcaWorkerBinding(raw.lead.binding) } : {}),
       leadSessionId,
       leadTitle: optString(raw.lead.leadTitle) ?? '',
       workerLabel: requiredString(raw.lead.workerLabel, 'lead.workerLabel', 32),

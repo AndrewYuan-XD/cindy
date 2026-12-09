@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
   ORCA_REMOTE_WORKER_CAPS_CHANNEL,
+  ORCA_REMOTE_WORKER_SUPPLEMENT_CHANNEL,
   ORCA_REMOTE_WORKER_MODELS_CHANNEL,
   ORCA_REMOTE_WORKER_OPEN_CHANNEL,
   ORCA_REMOTE_WORKER_ARCHIVE_CHANNEL,
@@ -455,7 +456,7 @@ describe('orca remote worker host', () => {
     await expect(foreign.release({ sessionId: 'w_remote_1' })).rejects.toThrow(/NOT_FOUND/);
   });
 
-  it('registers the three device-link channels', async () => {
+  it('registers the remote Worker device-link channels', async () => {
     const handlers = new Map<string, (event: unknown, ...args: unknown[]) => unknown>();
     const { host } = setup();
     registerOrcaRemoteWorkerHandlers(
@@ -465,6 +466,7 @@ describe('orca remote worker host', () => {
     expect([...handlers.keys()].sort()).toEqual(
       [
         ORCA_REMOTE_WORKER_CAPS_CHANNEL,
+        ORCA_REMOTE_WORKER_SUPPLEMENT_CHANNEL,
         ORCA_REMOTE_WORKER_MODELS_CHANNEL,
         ORCA_REMOTE_WORKER_OPEN_CHANNEL,
         ORCA_REMOTE_WORKER_ARCHIVE_CHANNEL,

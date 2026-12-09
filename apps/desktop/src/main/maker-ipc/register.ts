@@ -1457,6 +1457,8 @@ import {
   createOrcaRemoteWorkerSessionOpener,
   registerOrcaRemoteWorkerHandlers,
 } from './orcaRemoteWorkerHost.js';
+import { deliverRemoteSupplement } from './orcaRemoteSupplement.js';
+import { buildRemoteWorkerQueuedMessage, remoteWorkerInputOptions } from './orcaRemoteWorkerRuntime.js';
 import { createOrcaRemoteWorkers, invokeDeviceValue, type OrcaRemoteWorkers } from './orcaRemoteWorkers.js';
 import { listWorkerAgentLocations, readWorkerAgentLocations } from './workerAgentLocations.js';
 import { createControlledModelCatalogReader } from './controlledModelCatalog.js';
@@ -11627,6 +11629,37 @@ export function registerMakerIpc(maker: Maker, options: RegisterMakerIpcOptions)
     control: activeCompanionCloud,
   });
   registerOrcaRemoteWorkerHandlers(makerSessionRegistry, createOrcaRemoteWorkerHost({
+    supplement: (request, senderDeviceId, authorize) => deliverRemoteSupplement({
+      database: getDbClient,
+      withLock: withSendToSessionLock,
+      activeTurn: id => {
+        const session = maker.getSession(id);
+        return session?.isTurnRunning() && session.capabilities.sameTurnSteer.supported && !session.remoteHostId
+          ? { session, turnGeneration: session.getTurnGeneration(), instanceId: session.instanceId } : null;
+      },
+      deliver: async (input, deviceId, expected, assertCurrent) => {
+        const id = input.sessionId;
+        const owner = getCurrentDbClientSnapshot();
+        const row = await getSessionRowSnapshotStrict(id);
+        if (!row || !input.message) throwIpcError('PRECONDITION_FAILED', 'Missing Worker input or task');
+        const item = buildRemoteWorkerQueuedMessage({
+          workerId: input.workerId, clientId: input.clientId, rawContent: input.message,
+          senderMessageClientId: input.senderMessageClientId, createdAt: new Date().toISOString(),
+          createOpts: remoteWorkerInputOptions(row),
+        });
+        item.origin = { kind: 'orca', senderLabel: 'Lead', displayText: input.message,
+          senderSessionId: deviceId + '::' + input.leadSessionId,
+          ...(input.senderMessageClientId ? { senderMessageClientId: input.senderMessageClientId } : {}) };
+        await assertCurrent();
+        if (expected) {
+          const outcome = await inputCoordinator.steerRemoteSupplement(id, item, { ...expected, beforeMutation: assertCurrent });
+          if (outcome !== 'not-attempted') return outcome;
+        }
+        await assertCurrent();
+        await inputCoordinator.enqueueDurably(id, item, () => getCurrentDbClientSnapshot() === owner);
+        return 'queued';
+      },
+    }, request, senderDeviceId, authorize),
     readModels: async (request) => {
       const owner = getCurrentDbClientSnapshot();
       const result = await orcaCollabServiceHolder?.listAvailableModels({ ...request, agentDeviceId: request.agentDeviceId ?? null });
