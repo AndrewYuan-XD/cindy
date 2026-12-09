@@ -1,3 +1,4 @@
+import type { OrcaSupplementReceipt } from '@cindy/device-link';
 import type { AgentKind, EngineKind } from '@cindy/maker-core';
 import { normalizeOrcaWorkerLabel, normalizeOrcaWorkerRole } from '@cindy/maker-shared/orca-team';
 import { ORCA_AUTO_BRIDGE_FAILURE_MARKER } from '@cindy/maker-shared/message-sender';
@@ -72,6 +73,7 @@ export type SendToWorkerResult =
       wakeKind: 'resumed' | 'already-active' | 'queued' | 'steered';
       targetTitle: string | null;
       targetLastUserSendAt: string | null;
+      receiptId?: string;
       queuedMessageId?: string;
       steerFallbackReason?: OrcaSteerFallbackReason;
       queueHeld?: boolean;
@@ -110,6 +112,7 @@ export type DispatchWorkerMessageResult =
       dispatchOutcome: CollabDispatchSuccessOutcome | CollabDispatchQueuedOutcome;
       targetTitle: string | null;
       targetLastUserSendAt: string | null;
+      receiptId?: string;
       steerFallbackReason?: OrcaSteerFallbackReason;
     }
   | {
@@ -138,6 +141,7 @@ export type DispatchWorkerTaskResult =
       wakeKind: 'resumed' | 'already-active' | 'steered';
       targetTitle: string | null;
       targetLastUserSendAt: string | null;
+      receiptId?: string;
     }
   | {
       dispatched: false;
@@ -147,6 +151,7 @@ export type DispatchWorkerTaskResult =
       wakeKind: 'queued';
       targetTitle: string | null;
       targetLastUserSendAt: string | null;
+      receiptId?: string;
       queuedMessageId: string;
       steerFallbackReason?: OrcaSteerFallbackReason;
       queueHeld?: boolean;
@@ -427,6 +432,7 @@ export interface OrcaTeamServiceDeps {
   hasSendToSessionLock(sessionId: string): boolean;
   withSessionSendLock<T>(sessionId: string, operation: () => Promise<T>): Promise<T>;
   isRemoteWorkerSession?(sessionId: string): Promise<boolean>;
+  readSupplementReceipt?(sessionId: string, clientId: string): Promise<OrcaSupplementReceipt | null>;
   archiveWorkerSession(sessionId: string, beforeMutation?: () => Promise<void>): Promise<void>;
   getManualInterrupt(sessionId: string): OrcaManualInterruptSnapshot | null;
   clearManualInterrupt(sessionId: string): void;
@@ -514,6 +520,7 @@ export interface OrcaTeamService {
     targetSessionId: string;
     message: string;
     delivery?: 'queue' | 'steer';
+    receiptId?: string;
     imagePaths?: string[];
   }, assertCurrent?: () => Promise<void>): Promise<SendToWorkerResult>;
   interruptWorker(params: {
@@ -1161,6 +1168,7 @@ export function createOrcaTeamService(deps: OrcaTeamServiceDeps): OrcaTeamServic
         dispatchOutcome: result.dispatchOutcome as CollabDispatchQueuedOutcome,
         agentKind: target.session.agentKind,
         wakeKind: 'queued',
+        ...(result.clientId.startsWith('supplement-') ? { receiptId: result.clientId } : {}),
         targetTitle: result.targetTitle ?? target.session.title,
         targetLastUserSendAt: result.targetLastUserSendAt,
         queuedMessageId: result.clientId,
@@ -1178,6 +1186,7 @@ export function createOrcaTeamService(deps: OrcaTeamServiceDeps): OrcaTeamServic
           : execution.wasLiveBeforeDispatch ? 'already-active' : 'resumed',
       targetTitle: result.targetTitle ?? target.session.title,
       targetLastUserSendAt: result.targetLastUserSendAt,
+      ...(result.clientId.startsWith('supplement-') ? { receiptId: result.clientId } : {}),
     };
   }
 
@@ -1188,6 +1197,7 @@ export function createOrcaTeamService(deps: OrcaTeamServiceDeps): OrcaTeamServic
     initialTask?: boolean;
     initialTaskClientId?: string;
     delivery?: 'queue' | 'steer';
+    receiptId?: string;
     imagePaths?: string[];
     hostContinuation?: DispatchWorkerTaskParams['hostContinuation'];
     dispatchMeta: DispatchWorkerTaskParams['dispatchMeta'];
@@ -1427,6 +1437,7 @@ export function createOrcaTeamService(deps: OrcaTeamServiceDeps): OrcaTeamServic
     targetSessionId: string;
     message: string;
     delivery?: 'queue' | 'steer';
+    receiptId?: string;
     imagePaths?: string[];
   }, assertCurrent?: () => Promise<void>): Promise<SendToWorkerResult> {
     return dispatchToWorker({ ...params, mode: 'normal' }, assertCurrent) as Promise<SendToWorkerResult>;
@@ -1446,6 +1457,7 @@ export function createOrcaTeamService(deps: OrcaTeamServiceDeps): OrcaTeamServic
     message: string;
     mode: 'normal' | 'interrupt';
     delivery?: 'queue' | 'steer';
+    receiptId?: string;
     imagePaths?: string[];
   }, captured?: () => Promise<void>): Promise<SendToWorkerResult | InterruptWorkerResult> {
     if (params.mode === 'interrupt' && params.imagePaths?.length) {
@@ -1474,6 +1486,22 @@ export function createOrcaTeamService(deps: OrcaTeamServiceDeps): OrcaTeamServic
       ...(resolved.worker.label ? { workerLabel: resolved.worker.label } : {}),
       ...(resolved.worker.role ? { workerRole: resolved.worker.role } : {}),
     };
+    if (params.receiptId !== undefined) {
+      if (params.mode !== 'normal' || params.message || params.imagePaths?.length || params.delivery ||
+          !/^supplement-[a-z0-9]{24}$/.test(params.receiptId))
+        return { ok: false, errorCode: 'INVALID_ARGS', message: '回执查询仅接收目标 Worker 和原回执 ID。' };
+      await assertCurrent?.();
+      await assertDeliveryCurrent?.();
+      const receipt = await deps.readSupplementReceipt?.(resolved.worker.sessionId, params.receiptId).catch(() => null);
+      await assertCurrent?.();
+      await assertDeliveryCurrent?.();
+      if (receipt?.state === 'rejected') return { ok: false, errorCode: 'AGENT_NOT_READY', message: 'Worker 已拒绝该补充消息。' };
+      if (receipt?.state !== 'queued' && receipt?.state !== 'steered')
+        return { ok: false, errorCode: 'DELIVERY_UNKNOWN', message: `投递待确认（${params.receiptId}）。重连后可按原 ID 再查。` };
+      return { ok: true, ...workerIdentity, agentKind: resolved.worker.session.agentKind,
+        wakeKind: receipt.state, targetTitle: resolved.worker.session.title, targetLastUserSendAt: null,
+        receiptId: receipt.clientId, ...(receipt.state === 'queued' ? { queuedMessageId: receipt.clientId } : {}) };
+    }
     const staleFailureNotices = resolved.worker.status === 'error'
       ? await listQueuedFailureNotices(params.callerLeadSessionId, resolved.worker.sessionId).catch(() => [])
       : [];
@@ -1526,6 +1554,7 @@ export function createOrcaTeamService(deps: OrcaTeamServiceDeps): OrcaTeamServic
       ...workerIdentity,
       agentKind: dispatchResult.agentKind,
       wakeKind: dispatchResult.wakeKind,
+      ...(dispatchResult.receiptId ? { receiptId: dispatchResult.receiptId } : {}),
       targetTitle: dispatchResult.targetTitle,
       targetLastUserSendAt: dispatchResult.targetLastUserSendAt,
       ...(dispatchResult.queued === true

@@ -21,6 +21,7 @@ export interface SendToWorkerDeps {
     callerLeadSessionId: string;
     targetSessionId: string;
     message: string;
+    receiptId?: string;
     delivery?: OrcaMessageDelivery;
     images?: string[];
   }) => Promise<
@@ -34,6 +35,7 @@ export interface SendToWorkerDeps {
         wakeKind: 'resumed' | 'already-active' | 'queued' | 'steered';
         targetTitle: string | null;
         targetLastUserSendAt: string | null;
+        receiptId?: string;
         queuedMessageId?: string;
         steerFallbackReason?: SteerFallbackReason;
         queueHeld?: boolean;
@@ -153,7 +155,9 @@ export function registerSendToWorkerTool(
       message: z
         .string()
         .min(1)
-        .describe('要投递给 worker 的消息正文'),
+        .optional()
+        .describe('要投递给 worker 的消息正文；仅查回执时省略。'),
+      receipt_id: z.string().regex(/^supplement-[a-z0-9]{24}$/).optional().describe('重连后按原 ID 只查远端补充的回执。'),
       delivery: z
         .enum(['queue', 'steer'])
         .optional()
@@ -162,15 +166,18 @@ export function registerSendToWorkerTool(
         .optional()
         .describe('可选, 随消息发给 worker 的图片(png/jpeg/gif/webp, 最多 8 张); 必须是扁平字符串数组, 每张图一个字符串, 如 ["cindy-media://...png"]; 仅本机 worker 支持, SSH 远端 worker 会被拒绝。地址两类: (a) 用户在对话里贴的图 — 把上下文 <cindy-host-image-references> 里的 uri 原样传入; (b) Lead 自己落盘的本机绝对路径'),
     },
-    handler: async ({ target_session_id, message, delivery, images }) => {
+    handler: async ({ target_session_id, message, receipt_id, delivery, images }) => {
       const ctx = deps.getSessionContext?.();
       if (!ctx?.sessionId) {
         return errorPayload('LEAD_NOT_SUPPORTED', '当前 session 类型不支持作为 Lead, 已拒绝 worker 控制操作。');
       }
+      if (receipt_id ? message !== undefined || delivery !== undefined || images !== undefined : !message)
+        return errorPayload('INVALID_ARGS', '发送时提供正文；只查原回执时仅提供目标和 receipt_id。');
       const result = await deps.sendToWorker({
         callerLeadSessionId: ctx.sessionId,
         targetSessionId: target_session_id,
-        message,
+        message: message ?? '',
+        ...(receipt_id ? { receiptId: receipt_id } : {}),
         ...(delivery ? { delivery } : {}),
         ...(images ? { images } : {}),
       });
@@ -191,6 +198,8 @@ export function registerSendToWorkerTool(
         agent_kind: result.agentKind,
         wake_kind: result.wakeKind === 'steered' ? 'already-active' : result.wakeKind,
         ...(result.wakeKind === 'steered' ? { steered: true } : {}),
+        ...(result.receiptId ? { receipt_id: result.receiptId,
+          delivery_status: result.wakeKind === 'steered' ? '本轮已收到' : result.wakeKind === 'queued' ? '已排队' : '新轮已开始' } : {}),
         target_title: result.targetTitle,
         target_last_user_send_at: result.targetLastUserSendAt,
         ...(result.queuedMessageId ? { queued_message_id: result.queuedMessageId } : {}),

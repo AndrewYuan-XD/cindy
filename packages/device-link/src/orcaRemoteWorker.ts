@@ -267,7 +267,8 @@ export type OrcaSupplementReceipt = {
 
 export function parseOrcaSupplementRequest(raw: unknown) {
   if (!isRecord(raw) || !isOrcaRemoteWorkerSessionId(raw.sessionId)
-    || !isOrcaRemoteWorkerSessionId(raw.leadSessionId) || !isOrcaRemoteWorkerSessionId(raw.clientId)
+    || !isOrcaRemoteWorkerSessionId(raw.leadSessionId) || typeof raw.clientId !== 'string'
+    || !/^supplement-[a-z0-9]{24}$/.test(raw.clientId)
     || (raw.action !== 'deliver' && raw.action !== 'receipt')
     || (raw.action === 'deliver' && (typeof raw.message !== 'string' || !raw.message.trim()))
     || (raw.senderMessageClientId !== undefined && !isOrcaRemoteWorkerSessionId(raw.senderMessageClientId)))

@@ -190,7 +190,7 @@ interface RemoteSessionRow {
   sdkSessionId?: unknown;
 }
 
-export function remoteWorkerInputOptions(row: RemoteSessionRow): AgentInputCreateOpts {
+export function remoteWorkerInputOptions(row: Omit<RemoteSessionRow, 'orcaRemoteLead'>): AgentInputCreateOpts {
   const str = (value: unknown) => (typeof value === 'string' && value ? value : undefined);
   return {
     agentKind: agentKindOf(row.agentKind === 'cc' ? 'claude-code' : row.agentKind),
@@ -351,6 +351,21 @@ export function createOrcaRemoteWorkerRuntime(deps: OrcaRemoteWorkerRuntimeDeps)
       text: textOf(item?.content).slice(-MAX_REPORT_CHARS),
       terminalError: page?.terminal?.status === 'error',
     };
+  }
+
+  async function readSupplementReceipt(proxyId: string, clientId: string): Promise<OrcaSupplementReceipt | null> {
+    const state = workers.get(proxyId);
+    if (!state) return null;
+    const ref = state.ref;
+    const response = await deps.invoke(ref.deviceId, ORCA_REMOTE_WORKER_SUPPLEMENT_CHANNEL, [{
+      action: 'receipt', clientId, sessionId: ref.remoteSessionId, teamId: ref.teamId,
+      workerId: ref.workerId, leadSessionId: ref.leadSessionId,
+    }]) as Partial<OrcaSupplementReceipt> | null;
+    if (!current(state) || response?.clientId !== clientId) return null;
+    const { turnId, state: outcome } = response;
+    if (outcome === 'steered' && typeof turnId === 'string') return { clientId, state: outcome, turnId };
+    if (outcome === 'queued' || outcome === 'rejected') return { clientId, state: outcome, turnId: turnId ?? null };
+    return null;
   }
 
   async function readDelivery(ref: RemoteWorkerRef, clientIds: string[]): Promise<{
@@ -862,6 +877,8 @@ export function createOrcaRemoteWorkerRuntime(deps: OrcaRemoteWorkerRuntimeDeps)
       return state ? !unreachableDevices.has(state.ref.deviceId) : true;
     },
 
+    readSupplementReceipt,
+
     async dispatch(params: {
       proxySessionId: string;
       rawContent: string;
@@ -965,9 +982,7 @@ export function createOrcaRemoteWorkerRuntime(deps: OrcaRemoteWorkerRuntimeDeps)
               receipt = await deps.invoke(ref.deviceId, ORCA_REMOTE_WORKER_SUPPLEMENT_CHANNEL, [request]) as OrcaSupplementReceipt;
             } catch (error) {
               if (errorCode(error) === 'PERMISSION_DENIED' || errorCode(error) === 'INVALID_PARAMS') throw error;
-              receipt = await deps.invoke(ref.deviceId, ORCA_REMOTE_WORKER_SUPPLEMENT_CHANNEL, [
-                { ...identity, action: 'receipt' },
-              ]).catch(() => null) as OrcaSupplementReceipt | null;
+              receipt = await readSupplementReceipt(params.proxySessionId, params.clientId).catch(() => null);
             }
             if (receipt?.clientId === params.clientId && receipt.state === 'rejected')
               throw new Error('[PRECONDITION_FAILED] Worker rejected this supplement');

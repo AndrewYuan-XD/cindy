@@ -790,6 +790,7 @@ export function createOrcaRemoteWorkers(deps: OrcaRemoteWorkersDeps) {
     const wrapped: OrcaTeamServiceDeps = {
       ...base,
       isRemoteWorkerSession: isRemoteWorker,
+      readSupplementReceipt: async (id, clientId) => await isRemoteWorker(id) ? runtime.readSupplementReceipt(id, clientId) : null,
       sendAutoBridgeToLead: (lead, message, workerId, report, reportClientId, sourceMessageClientId) => report
         ? runtime.runReportDelivery(report.proxySessionId, report.inputClientIds,
           async (clientId, onRejected) => {
@@ -851,7 +852,7 @@ export function createOrcaRemoteWorkers(deps: OrcaRemoteWorkersDeps) {
         }
         return base.withSessionSendLock(params.targetSessionId, async () => {
           const dispatchOwner = ownerToken();
-          const clientId = params.initialTaskClientId ?? createId();
+          const clientId = params.initialTaskClientId ?? (params.delivery === 'steer' ? 'supplement-' + createId() : createId());
           const meta = { source: params.dispatchMeta.source, context: params.dispatchMeta.context };
           let acceptedDidRun = false;
           let rollbackDidRun = false;

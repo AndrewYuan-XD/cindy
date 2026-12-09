@@ -1457,7 +1457,7 @@ import {
   createOrcaRemoteWorkerSessionOpener,
   registerOrcaRemoteWorkerHandlers,
 } from './orcaRemoteWorkerHost.js';
-import { deliverRemoteSupplement } from './orcaRemoteSupplement.js';
+import { assertQueuedSupplementBinding, deliverRemoteSupplement } from './orcaRemoteSupplement.js';
 import { buildRemoteWorkerQueuedMessage, remoteWorkerInputOptions } from './orcaRemoteWorkerRuntime.js';
 import { createOrcaRemoteWorkers, invokeDeviceValue, type OrcaRemoteWorkers } from './orcaRemoteWorkers.js';
 import { listWorkerAgentLocations, readWorkerAgentLocations } from './workerAgentLocations.js';
@@ -4371,6 +4371,7 @@ interface OrcaCollabService {
     workerIdOrLabel: string;
   }) => Promise<{ ok: true; workerId: string } | { ok: false; errorCode: string; message: string }>;
   sendToWorker: (params: {
+    receiptId?: string;
     callerLeadSessionId: string;
     targetSessionId: string;
     message: string;
@@ -23464,6 +23465,7 @@ export function registerMakerIpc(maker: Maker, options: RegisterMakerIpcOptions)
   };
 
   const inputCoordinator: AgentInputCoordinator = new AgentInputCoordinator({
+    assertQueuedOrcaAuthority: (id, item) => assertQueuedSupplementBinding(getDbClient(), id, item.clientId),
     sendToSessionHint: confirmedSendToSessionHint,
     sessionReadHint: confirmedSessionReadHint,
     workerInputs,

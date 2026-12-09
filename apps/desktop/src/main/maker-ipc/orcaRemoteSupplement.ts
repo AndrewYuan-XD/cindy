@@ -1,11 +1,13 @@
 import { createHash } from 'node:crypto';
 import type { OrcaSupplementReceipt, parseOrcaSupplementRequest } from '@cindy/device-link';
+import { parseOrcaRemoteLead } from '../../shared/orcaRemoteWorker.js';
+import { throwIpcError } from '../utils/ipcValidate.js';
 import type { DbClient } from '../localDb/client/DbClient.js';
 
 type Request = ReturnType<typeof parseOrcaSupplementRequest>;
 type State = OrcaSupplementReceipt['state'];
 type Stored = { bindingDigest: string; messageDigest: string; turnId: string | null; state: State };
-type InputResult = 'steered' | 'not-attempted' | 'unknown' | 'rejected';
+export type RemoteSupplementSteerResult = 'steered' | 'not-attempted' | 'unknown' | 'rejected';
 
 export interface SupplementTurn {
   session: object;
@@ -18,7 +20,7 @@ export interface RemoteSupplementDeps {
   activeTurn(sessionId: string): SupplementTurn | null;
   withLock<T>(sessionId: string, task: () => Promise<T>): Promise<T>;
   deliver(request: Request, senderDeviceId: string, expected: SupplementTurn | null,
-    authorize: () => Promise<void>): Promise<Exclude<State, 'unknown'> | 'unknown'>;
+    authorize: () => Promise<void>): Promise<State>;
 }
 
 function digest(values: readonly string[]) {
@@ -63,4 +65,16 @@ export async function deliverRemoteSupplement(deps: RemoteSupplementDeps, reques
   });
 }
 
-export type RemoteSupplementSteerResult = InputResult;
+
+export async function assertQueuedSupplementBinding(db: Pick<DbClient, 'queryOne'>, sessionId: string, clientId: string) {
+  if (!clientId.startsWith('supplement-')) return;
+  const row = await db.queryOne<{ binding: string; sessionId: string; status: string; lead: string | null }>(
+    'SELECT r.binding_digest AS binding, r.session_id AS sessionId, s.status, s.orca_remote_lead AS lead FROM orca_supplement_receipts r LEFT JOIN sessions s ON s.id = r.session_id WHERE r.client_id = ?',
+    [clientId],
+  );
+  if (!row) return;
+  const lead = parseOrcaRemoteLead(row.lead);
+  if (row.status !== 'active' || row.sessionId !== sessionId || !lead?.binding || lead.releasedAt !== undefined ||
+      row.binding !== digest([lead.leadDeviceId, lead.leadSessionId, lead.binding.teamId, lead.binding.workerId, sessionId]))
+    throwIpcError('PERMISSION_DENIED', 'Worker supplement binding changed before dispatch');
+}
