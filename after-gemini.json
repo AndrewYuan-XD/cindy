@@ -1,0 +1,506 @@
+{
+  "version": 1,
+  "generatedAtMs": 1791687600000,
+  "updatedAtMs": 1791687540000,
+  "locale": "zh-CN",
+  "moneySymbol": "$",
+  "sources": [
+    {
+      "id": "acp-plugin:antigravity:agy",
+      "kind": "subscription",
+      "name": "Google Gemini",
+      "logo": null,
+      "monogram": "G",
+      "value": "94",
+      "unit": "%",
+      "label": null,
+      "level": "normal",
+      "fill": 0.94,
+      "reserve": false,
+      "emphasized": true,
+      "when": "6天",
+      "resetsAtMs": 1792206000000,
+      "unusedAtReset": true,
+      "detail": {
+        "title": "Google Gemini",
+        "plan": "Gemini",
+        "rings": [
+          {
+            "fraction": 0.94,
+            "color": "ink"
+          },
+          {
+            "fraction": 0.96,
+            "color": "ink2"
+          }
+        ],
+        "bigValue": "94",
+        "bigUnit": "%",
+        "bigColor": null,
+        "bigCompact": true,
+        "bigCaption": "本周剩余",
+        "legend": [
+          {
+            "label": "本周 94%",
+            "color": "ink"
+          },
+          {
+            "label": "5 小时 96%",
+            "color": "ink2"
+          }
+        ]
+      }
+    }
+  ],
+  "usage": {
+    "scope": "all",
+    "days": [
+      "2026-09-12",
+      "2026-09-13",
+      "2026-09-14",
+      "2026-09-15",
+      "2026-09-16",
+      "2026-09-17",
+      "2026-09-18",
+      "2026-09-19",
+      "2026-09-20",
+      "2026-09-21",
+      "2026-09-22",
+      "2026-09-23",
+      "2026-09-24",
+      "2026-09-25",
+      "2026-09-26",
+      "2026-09-27",
+      "2026-09-28",
+      "2026-09-29",
+      "2026-09-30",
+      "2026-10-01",
+      "2026-10-02",
+      "2026-10-03",
+      "2026-10-04",
+      "2026-10-05",
+      "2026-10-06",
+      "2026-10-07",
+      "2026-10-08",
+      "2026-10-09",
+      "2026-10-10",
+      "2026-10-11"
+    ],
+    "daily": [
+      {
+        "money": [
+          1,
+          1,
+          0
+        ],
+        "paid": 0,
+        "tokens": [
+          10,
+          10,
+          0
+        ]
+      },
+      {
+        "money": [
+          1,
+          1,
+          0
+        ],
+        "paid": 0,
+        "tokens": [
+          10,
+          10,
+          0
+        ]
+      },
+      {
+        "money": [
+          1,
+          1,
+          0
+        ],
+        "paid": 0,
+        "tokens": [
+          10,
+          10,
+          0
+        ]
+      },
+      {
+        "money": [
+          1,
+          1,
+          0
+        ],
+        "paid": 0,
+        "tokens": [
+          10,
+          10,
+          0
+        ]
+      },
+      {
+        "money": [
+          1,
+          1,
+          0
+        ],
+        "paid": 0,
+        "tokens": [
+          10,
+          10,
+          0
+        ]
+      },
+      {
+        "money": [
+          1,
+          1,
+          0
+        ],
+        "paid": 0,
+        "tokens": [
+          10,
+          10,
+          0
+        ]
+      },
+      {
+        "money": [
+          1,
+          1,
+          0
+        ],
+        "paid": 0,
+        "tokens": [
+          10,
+          10,
+          0
+        ]
+      },
+      {
+        "money": [
+          1,
+          1,
+          0
+        ],
+        "paid": 0,
+        "tokens": [
+          10,
+          10,
+          0
+        ]
+      },
+      {
+        "money": [
+          1,
+          1,
+          0
+        ],
+        "paid": 0,
+        "tokens": [
+          10,
+          10,
+          0
+        ]
+      },
+      {
+        "money": [
+          1,
+          1,
+          0
+        ],
+        "paid": 0,
+        "tokens": [
+          10,
+          10,
+          0
+        ]
+      },
+      {
+        "money": [
+          1,
+          1,
+          0
+        ],
+        "paid": 0,
+        "tokens": [
+          10,
+          10,
+          0
+        ]
+      },
+      {
+        "money": [
+          1,
+          1,
+          0
+        ],
+        "paid": 0,
+        "tokens": [
+          10,
+          10,
+          0
+        ]
+      },
+      {
+        "money": [
+          1,
+          1,
+          0
+        ],
+        "paid": 0,
+        "tokens": [
+          10,
+          10,
+          0
+        ]
+      },
+      {
+        "money": [
+          1,
+          1,
+          0
+        ],
+        "paid": 0,
+        "tokens": [
+          10,
+          10,
+          0
+        ]
+      },
+      {
+        "money": [
+          1,
+          1,
+          0
+        ],
+        "paid": 0,
+        "tokens": [
+          10,
+          10,
+          0
+        ]
+      },
+      {
+        "money": [
+          1,
+          1,
+          0
+        ],
+        "paid": 0,
+        "tokens": [
+          10,
+          10,
+          0
+        ]
+      },
+      {
+        "money": [
+          1,
+          1,
+          0
+        ],
+        "paid": 0,
+        "tokens": [
+          10,
+          10,
+          0
+        ]
+      },
+      {
+        "money": [
+          1,
+          1,
+          0
+        ],
+        "paid": 0,
+        "tokens": [
+          10,
+          10,
+          0
+        ]
+      },
+      {
+        "money": [
+          1,
+          1,
+          0
+        ],
+        "paid": 0,
+        "tokens": [
+          10,
+          10,
+          0
+        ]
+      },
+      {
+        "money": [
+          1,
+          1,
+          0
+        ],
+        "paid": 0,
+        "tokens": [
+          10,
+          10,
+          0
+        ]
+      },
+      {
+        "money": [
+          1,
+          1,
+          0
+        ],
+        "paid": 0,
+        "tokens": [
+          10,
+          10,
+          0
+        ]
+      },
+      {
+        "money": [
+          1,
+          1,
+          0
+        ],
+        "paid": 0,
+        "tokens": [
+          10,
+          10,
+          0
+        ]
+      },
+      {
+        "money": [
+          1,
+          1,
+          0
+        ],
+        "paid": 0,
+        "tokens": [
+          10,
+          10,
+          0
+        ]
+      },
+      {
+        "money": [
+          1,
+          1,
+          0
+        ],
+        "paid": 0,
+        "tokens": [
+          10,
+          10,
+          0
+        ]
+      },
+      {
+        "money": [
+          1,
+          1,
+          0
+        ],
+        "paid": 0,
+        "tokens": [
+          10,
+          10,
+          0
+        ]
+      },
+      {
+        "money": [
+          1,
+          1,
+          0
+        ],
+        "paid": 0,
+        "tokens": [
+          10,
+          10,
+          0
+        ]
+      },
+      {
+        "money": [
+          1,
+          1,
+          0
+        ],
+        "paid": 0,
+        "tokens": [
+          10,
+          10,
+          0
+        ]
+      },
+      {
+        "money": [
+          1,
+          1,
+          0
+        ],
+        "paid": 0,
+        "tokens": [
+          10,
+          10,
+          0
+        ]
+      },
+      {
+        "money": [
+          1,
+          1,
+          0
+        ],
+        "paid": 0,
+        "tokens": [
+          10,
+          10,
+          0
+        ]
+      },
+      {
+        "money": [
+          1,
+          1,
+          0
+        ],
+        "paid": 0,
+        "tokens": [
+          10,
+          10,
+          0
+        ]
+      }
+    ]
+  },
+  "strings": {
+    "today": "今天",
+    "dailyAverage": "日均",
+    "paid": "实付",
+    "tokenUnit": "token",
+    "noUsage": "没有用量",
+    "scopeLocal": "这台电脑",
+    "scopeAll": "全部设备",
+    "monthScopeLocal": "近 30 天 · 这台电脑",
+    "monthScopeAll": "近 30 天 · 全部设备",
+    "updatedJustNow": "刚刚更新",
+    "updatedMinutes": "{{n}} 分钟前更新",
+    "updatedHours": "{{n}} 小时前更新",
+    "updatedDays": "{{n}} 天前更新",
+    "harness.claude-code": "Claude Code",
+    "harness.codex": "Codex",
+    "harness.pi": "Pi",
+    "durationShort.daysHours": "{{d}}天{{h}}时",
+    "durationShort.days": "{{d}}天",
+    "durationShort.hoursMinutes": "{{h}}时{{m}}分",
+    "durationShort.hours": "{{h}}时",
+    "durationShort.minutes": "{{m}}分",
+    "resetsIn": "{{duration}}后重置"
+  }
+}

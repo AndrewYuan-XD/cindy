@@ -1,0 +1,4 @@
+before-gemini-light {"rings":[[155,151,147],[155,151,147]],"dots":[[159,156,151],[159,156,151]],"separated":false,"matched":false}
+before-gemini-dark {"rings":[[202,199,194],[127,124,119]],"dots":[[199,196,191],[118,115,112]],"separated":true,"matched":true}
+before-claude-light {"rings":[[155,151,147],[155,151,147]],"dots":[[159,156,151],[159,156,151]],"separated":false,"matched":false}
+before-claude-dark {"rings":[[202,199,194],[127,124,119]],"dots":[[199,196,191],[118,115,112]],"separated":true,"matched":true}
